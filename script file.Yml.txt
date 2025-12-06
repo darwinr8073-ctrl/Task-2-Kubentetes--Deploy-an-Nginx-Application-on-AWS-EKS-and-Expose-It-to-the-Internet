@@ -1,0 +1,149 @@
+
+Option 1: Formal and Structured (Best for a technical ticket or email)
+
+--->I am currently unable to access the AWS console due to a creation error.
+
+--->I have attached the error image for review, and I have also created a support ticket for this issue.
+
+---> Additionally, I have created a step-by-step file detailing the Task creation process.
+
+
+1 — Configure AWS credentials
+
+aws configure
+# Enter AWS Access Key ID, Secret, region (match $AWS_REGION) and output format (json)
+# OR use profiles/role chaining if you already have credentials set up.
+aws sts get-caller-identity
+
+
+ 
+2 — Set variables (pick your region & names)
+
+export AWS_REGION=us-east-1        # change to your region
+export CLUSTER_NAME=my-eks-cluster
+export NODE_TYPE=t3.medium
+export NODE_COUNT=2
+
+3 — Create an EKS cluster with eksctl (quick way)
+
+eksctl create cluster \
+  --name $CLUSTER_NAME \
+  --region $AWS_REGION \
+  --nodes $NODE_COUNT \
+  --node-type $NODE_TYPE \
+  --managed
+
+4 — Configure kubectl (kubeconfig)
+
+aws eks --region $AWS_REGION update-kubeconfig --name $CLUSTER_K8s
+kubectl get nodes
+
+5 — Create an Nginx Deployment (YAML)
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx-deployment
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: nginx
+  template:
+    metadata:
+      labels:
+        app: nginx
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:stable
+        ports:
+        - containerPort: 80
+
+*** This are the command to use the run command***
+
+kubectl apply -f nginx-deployment.yaml
+kubectl get deployments
+kubectl get pods -l app=nginx
+
+6 — Expose the deployment with a Service LoadBalancer
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx-lb
+spec:
+  type: LoadBalancer
+  selector:
+    app: nginx
+  ports:
+  - port: 80
+    targetPort: 80
+
+
+*** This are the command to use the run command***
+
+kubectl apply -f nginx-service.yaml
+kubectl get svc nginx-lb -w
+
+*** This are the command to use the run command***
+
+# get the external hostname (or IP)
+kubectl get svc nginx-lb -o wide
+# then open in browser:
+# http://<EXTERNAL-IP-or-DNS>/
+# or:
+curl http://$(kubectl get svc nginx-lb -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+
+7 — Clean up (delete cluster & AWS resources)
+
+eksctl delete cluster --name $CLUSTER_NAME --region $AWS_REGION
+
+8 - Quick checklist of commands
+
+
+*** This are the command to use the run command***
+
+# set variables
+export AWS_REGION=us-east-1
+export CLUSTER_NAME=my-eks-cluster
+
+# create cluster
+eksctl create cluster --name $CLUSTER_NAME --region $AWS_REGION --nodes 2 --node-type t3.medium --managed
+
+# ensure kubeconfig
+aws eks --region $AWS_REGION update-kubeconfig --name $CLUSTER_NAME
+
+# deploy nginx
+kubectl apply -f nginx-deployment.yaml
+kubectl apply -f nginx-service.yaml
+
+# get external endpoint
+kubectl get svc nginx-lb -o wide
+curl http://$(kubectl get svc nginx-lb -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+
+
+
+9 — Useful commands summary
+
+# variables
+export AWS_REGION=us-east-1
+export CLUSTER_NAME=my-eks-cluster
+
+# create cluster
+eksctl create cluster --name $CLUSTER_NAME --region $AWS_REGION --nodes 2 --node-type t3.medium --managed
+
+# configure kubectl
+aws eks --region $AWS_REGION update-kubeconfig --name $CLUSTER_NAME
+kubectl get nodes
+
+# deploy (YAML)
+kubectl apply -f nginx-deployment.yaml
+kubectl apply -f nginx-service.yaml
+
+# get endpoint
+kubectl get svc nginx-lb -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
+
+# cleanup
+eksctl delete cluster --name $CLUSTER_NAME --region $AWS_REGION
+
